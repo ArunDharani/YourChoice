@@ -1,6 +1,6 @@
 package com.ecommerce.YourChoice.config;
 
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -15,10 +15,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
-import org.springframework.security.provisioning.JdbcUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
-
-import javax.sql.DataSource;
 
 import static org.springframework.security.config.Customizer.withDefaults;
 
@@ -27,16 +24,42 @@ import static org.springframework.security.config.Customizer.withDefaults;
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    @Autowired
-    DataSource dataSource;
-
     @Bean
-    SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http) {
-        http.authorizeHttpRequests(
-                (requests) ->
-                        requests.requestMatchers("/h2-console/**").permitAll().anyRequest().authenticated());
+    SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http) throws Exception {
+        http.authorizeHttpRequests(requests -> requests
+                // 1. Unlock React frontend files and static assets
+                .requestMatchers(
+                        "/",
+                        "/index.html",
+                        "/assets/**",
+                        "/static/**",
+                        "/*.js",
+                        "/*.css",
+                        "/*.ico",
+                        "/*.svg",
+                        "/*.png",
+                        "/images/**"
+                ).permitAll()
+                // 2. Unlock React Router frontend pages
+                .requestMatchers(
+                        "/login",
+                        "/register",
+                        "/products/**",
+                        "/cart",
+                        "/checkout",
+                        "/orders/**"
+                ).permitAll()
+                // 3. Unlock H2 console and public authentication API endpoints
+                .requestMatchers("/h2-console/**", "/api/auth/**").permitAll()
+                // 4. Keep all other backend API routes locked
+                .anyRequest().authenticated()
+        );
         http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
-        http.httpBasic(withDefaults());
+        http.exceptionHandling(ex -> ex
+                .authenticationEntryPoint((request, response, authException) ->
+                        response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized")
+                )
+        );
         http.headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin));
         http.csrf(AbstractHttpConfigurer::disable);
         return http.build();
@@ -44,14 +67,18 @@ public class SecurityConfig {
 
     @Bean
     public UserDetailsService userDetailsService() {
-        UserDetails user1 = User.withUsername("user1").password(passwordEncoder().encode("password1")).roles("USER").build();
-        UserDetails admin1 = User.withUsername("admin1").password(passwordEncoder().encode("password1")).roles("ADMIN").build();
-        JdbcUserDetailsManager jdbcUserDetailsManager = new JdbcUserDetailsManager(dataSource);
-        jdbcUserDetailsManager.createUser(user1);
-        jdbcUserDetailsManager.createUser(admin1);
-        return new InMemoryUserDetailsManager(user1 , admin1);
+        UserDetails user1 = User.withUsername("user1")
+                .password(passwordEncoder().encode("password1"))
+                .roles("USER")
+                .build();
+        UserDetails admin1 = User.withUsername("admin1")
+                .password(passwordEncoder().encode("password1"))
+                .roles("ADMIN")
+                .build();
+        return new InMemoryUserDetailsManager(user1, admin1);
     }
 
+    @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
