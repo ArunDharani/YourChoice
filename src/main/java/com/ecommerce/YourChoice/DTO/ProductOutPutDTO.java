@@ -14,5 +14,8 @@ public class ProductOutPutDTO {
     private Integer quantity;
     private Double price;
     private Double discount;
+    private Double specialPrice;
     private String description;
+    private Long categoryId;
+    private String categoryName;
 }

@@ -30,18 +30,15 @@ public class categoryServiceImpl implements categoryService {
     @Override
     public CategoryResponseDTO getAllcategories(Integer pageNumber , Integer pageSize , String sortBy , String sortOrder) {
 
-        Sort sortByAndOrder = sortOrder.equalsIgnoreCase("ASC")
-                ? Sort.by(sortBy).ascending()
-                : Sort.by(sortBy).descending();
-
-        Pageable pageDetails = PageRequest.of(pageNumber , pageSize , sortByAndOrder);
+        int page = Math.max(0, pageNumber == null ? 0 : pageNumber);
+        int size = Math.min(50, Math.max(1, pageSize == null ? 12 : pageSize));
+        String allowedSort = "categoryName".equals(sortBy) ? sortBy : "categoryName";
+        Sort sort = "DESC".equalsIgnoreCase(sortOrder)
+            ? Sort.by(allowedSort).descending() : Sort.by(allowedSort).ascending();
+        Pageable pageDetails = PageRequest.of(page, size, sort);
         Page<category> categoryPage = categoryRepository.findAll(pageDetails);
 
         List<category> categories = categoryPage.getContent();
-
-        if (categories.isEmpty()) {
-            throw new APIException("NO categories exist");
-        }
 
         List<CategoryDTO> categoriesDTO = categories.stream()
                 .map(category -> modelMapper.map(category , CategoryDTO.class))
@@ -51,6 +48,7 @@ public class categoryServiceImpl implements categoryService {
         response.setResponse(categoriesDTO);
         response.setPageNumber(categoryPage.getNumber());
         response.setPageSize(categoryPage.getSize());
+        response.setTotalElements((int) categoryPage.getTotalElements());
         response.setTotalPages(categoryPage.getTotalPages());
         response.setLastPage(categoryPage.isLast());
 

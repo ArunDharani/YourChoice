@@ -56,6 +56,11 @@ public class ProductController {
         return new ResponseEntity<>(data , HttpStatus.OK);
     }
 
+    @GetMapping("/public/product/{productId}")
+    public ResponseEntity<com.ecommerce.YourChoice.DTO.ProductOutPutDTO> getProduct(@PathVariable Long productId) {
+        return ResponseEntity.ok(prodService.getProductById(productId));
+    }
+
     @GetMapping("/public/products/{keyword}")
     public ResponseEntity<ProductResponseDTO> getProductsByKeyword
             (

@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ProductRepository extends JpaRepository<Product , Long> {
 
+    boolean existsByProductNameIgnoreCase(String productName);
+
     Page<Product> findByCategoryOrderByProductName(category categoryId, Pageable pageDetails);
 
     Page<Product> findByProductNameLikeIgnoreCase(String keyword, Pageable pageDetails);

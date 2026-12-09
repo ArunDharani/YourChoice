@@ -7,7 +7,6 @@ import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
@@ -20,7 +19,6 @@ public class categoryController {
     @Autowired
     public categoryServiceImpl categoryServiceImpl;
 
-    @PreAuthorize("hasRole('USER')")
     @GetMapping("/public/getcategories")
     public ResponseEntity<CategoryResponseDTO> getAllcategories
             (
@@ -34,7 +32,7 @@ public class categoryController {
         return new ResponseEntity<>(respone , HttpStatus.OK);
     }
 
-    @PostMapping("/public/createCategory")
+    @PostMapping("/admin/categories")
     public ResponseEntity<String> createCategory(@Valid @RequestBody CategoryDTO category) {
         String status =  categoryServiceImpl.createCategory(category);
         return new ResponseEntity<>(status, HttpStatus.CREATED);
@@ -43,7 +41,7 @@ public class categoryController {
     @DeleteMapping("/admin/category/{categoryId}")
     public ResponseEntity<String> deleteCategory(@PathVariable Long categoryId) {
             String status =  categoryServiceImpl.deleteCategory(categoryId);
-            return new ResponseEntity<>(status , HttpStatus.FOUND);
+            return new ResponseEntity<>(status , HttpStatus.NO_CONTENT);
     }
 
     @PutMapping("/admin/category/{categoryId}")

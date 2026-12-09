@@ -52,19 +52,13 @@ public class ProductServiceImpl implements ProductService {
                         new ResourceNotFoundException("category", "category id" , categoryId));
 
         // Convert product DTO into product Entity
-        Product newProduct = modelMapper.map(product , Product.class);
-
-        // Now let us check that particular product exist or not
-        boolean isProductExist = prodRepo.findAll().stream().anyMatch((prod) ->
-           prod.getProductName().equals(newProduct.getProductName())
-        );
-
-        if (isProductExist) {
+        if (prodRepo.existsByProductNameIgnoreCase(product.getProductName())) {
             throw new APIException("Product already exist");
         }
-
+        Product newProduct = modelMapper.map(product , Product.class);
         newProduct.setCategory(existingCategory);
-        double specialPrice = product.getPrice() - (product.getDiscount() * 0.01) * product.getPrice();
+        newProduct.setImage(product.getProductImage());
+        double specialPrice = product.getPrice() * (1 - product.getDiscount() / 100.0);
         newProduct.setSpecialPrice(specialPrice);
 
         prodRepo.save(newProduct);
@@ -75,28 +69,21 @@ public class ProductServiceImpl implements ProductService {
     @Override
     public ProductResponseDTO getAllProducts(Integer pageNumber, Integer pageSize, String sortBy, String sortOrder) {
 
-        Sort sortByAndOrder = sortOrder.equalsIgnoreCase("ASC")
-                ? Sort.by(sortBy).ascending()
-                : Sort.by(sortBy).descending();
-
-        Pageable pageDetails = PageRequest.of(pageNumber , pageSize , sortByAndOrder);
+        Pageable pageDetails = createPageable(pageNumber, pageSize, sortBy, sortOrder);
 
         Page<Product> productsPage = prodRepo.findAll(pageDetails);
 
         List<Product> products = productsPage.getContent();
 
-        if (products.isEmpty()) {
-            throw new APIException("No Product data exist");
-        }
-
         List<ProductOutPutDTO> output = products.stream()
-                .map(product -> modelMapper.map(product, ProductOutPutDTO.class))
+                .map(this::toOutput)
                 .toList();
 
         ProductResponseDTO response = new ProductResponseDTO();
         response.setData(output);
         response.setPageNumber(productsPage.getNumber());
         response.setPageSize(productsPage.getSize());
+        response.setTotalElements((int) productsPage.getTotalElements());
         response.setTotalPages(productsPage.getTotalPages());
         response.setLastPage(productsPage.isLast());
 
@@ -111,11 +98,7 @@ public class ProductServiceImpl implements ProductService {
                 .orElseThrow(() ->
                         new ResourceNotFoundException("category", "category id" , categoryId));
 
-        Sort sortByAndOrder = sortOrder.equalsIgnoreCase("ASC")
-                ? Sort.by(sortBy).ascending()
-                : Sort.by(sortBy).descending();
-
-        Pageable pageDetails = PageRequest.of(pageNumber , pageSize , sortByAndOrder);
+        Pageable pageDetails = createPageable(pageNumber, pageSize, sortBy, sortOrder);
 
         Page<Product> productsPage = prodRepo.findByCategoryOrderByProductName(existingCategory , pageDetails);
 
@@ -123,13 +106,14 @@ public class ProductServiceImpl implements ProductService {
         List<Product> products = productsPage.getContent();
 
         List<ProductOutPutDTO> output = products.stream()
-                .map(product -> modelMapper.map(product, ProductOutPutDTO.class))
+            .map(this::toOutput)
                 .toList();
 
         ProductResponseDTO response = new ProductResponseDTO();
         response.setData(output);
         response.setPageNumber(productsPage.getNumber());
         response.setPageSize(productsPage.getSize());
+        response.setTotalElements((int) productsPage.getTotalElements());
         response.setTotalPages(productsPage.getTotalPages());
         response.setLastPage(productsPage.isLast());
 
@@ -139,28 +123,32 @@ public class ProductServiceImpl implements ProductService {
     @Override
     public ProductResponseDTO getAllByKeyword(String keyword, Integer pageNumber, Integer pageSize, String sortBy, String sortOrder) {
 
-        Sort sortByAndOrder = sortOrder.equalsIgnoreCase("ASC")
-                ? Sort.by(sortBy).ascending()
-                : Sort.by(sortBy).descending();
-
-        Pageable pageDetails = PageRequest.of(pageNumber , pageSize , sortByAndOrder);
+        Pageable pageDetails = createPageable(pageNumber, pageSize, sortBy, sortOrder);
 
         Page<Product> productsPage = prodRepo.findByProductNameLikeIgnoreCase('%'+keyword+'%' , pageDetails);
 
         List<Product> products = productsPage.getContent();
 
         List<ProductOutPutDTO> output = products.stream()
-                .map(product -> modelMapper.map(product, ProductOutPutDTO.class))
+            .map(this::toOutput)
                 .toList();
 
         ProductResponseDTO response = new ProductResponseDTO();
         response.setData(output);
         response.setPageNumber(productsPage.getNumber());
         response.setPageSize(productsPage.getSize());
+        response.setTotalElements((int) productsPage.getTotalElements());
         response.setTotalPages(productsPage.getTotalPages());
         response.setLastPage(productsPage.isLast());
 
         return response;
+    }
+
+    @Override
+    public ProductOutPutDTO getProductById(Long productId) {
+        Product product = prodRepo.findById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException("product", "id", productId));
+        return toOutput(product);
     }
 
     @Override
@@ -171,16 +159,13 @@ public class ProductServiceImpl implements ProductService {
         Product newProduct = isExistProduct.orElseThrow(() -> new ResourceNotFoundException("product" , "Product Id" , productId));
 
         // Convert dto into Entity
-        Product currentProduct = modelMapper.map(productDTO , Product.class);
-
-        // updating the fields
-        newProduct.setProductName(currentProduct.getProductName());
-        newProduct.setDiscount(currentProduct.getDiscount());
-        newProduct.setDescription(currentProduct.getDescription());
-        newProduct.setCategory(currentProduct.getCategory());
-        newProduct.setQuantity(currentProduct.getQuantity());
-        newProduct.setPrice(currentProduct.getPrice());
-        double specialPrice = currentProduct.getPrice() - (currentProduct.getDiscount() * 0.01) * currentProduct.getPrice();
+        newProduct.setProductName(productDTO.getProductName());
+        newProduct.setDiscount(productDTO.getDiscount());
+        newProduct.setDescription(productDTO.getDescription());
+        newProduct.setQuantity(productDTO.getQuantity());
+        newProduct.setPrice(productDTO.getPrice());
+        newProduct.setImage(productDTO.getProductImage());
+        double specialPrice = productDTO.getPrice() * (1 - productDTO.getDiscount() / 100.0);
         newProduct.setSpecialPrice(specialPrice);
 
         // saving the prduct
@@ -216,4 +201,31 @@ public class ProductServiceImpl implements ProductService {
         return "image have been updated for the product";
     }
 
+
+    private Pageable createPageable(Integer pageNumber, Integer pageSize, String sortBy, String sortOrder) {
+        int page = Math.max(0, pageNumber == null ? 0 : pageNumber);
+        int size = Math.min(50, Math.max(1, pageSize == null ? 12 : pageSize));
+        String allowedSort = List.of("productName", "price", "specialPrice", "discount", "quantity")
+                .contains(sortBy) ? sortBy : "productName";
+        Sort sort = "DESC".equalsIgnoreCase(sortOrder)
+                ? Sort.by(allowedSort).descending() : Sort.by(allowedSort).ascending();
+        return PageRequest.of(page, size, sort);
+    }
+
+    private ProductOutPutDTO toOutput(Product product) {
+        ProductOutPutDTO output = new ProductOutPutDTO();
+        output.setProductId(product.getProductId());
+        output.setProductName(product.getProductName());
+        output.setDescription(product.getDescription());
+        output.setQuantity(product.getQuantity());
+        output.setPrice(product.getPrice());
+        output.setDiscount(product.getDiscount());
+        output.setSpecialPrice(product.getSpecialPrice());
+        output.setProductImage(product.getImage());
+        if (product.getCategory() != null) {
+            output.setCategoryId(product.getCategory().getCategoryId());
+            output.setCategoryName(product.getCategory().getCategoryName());
+        }
+        return output;
+    }
 }
